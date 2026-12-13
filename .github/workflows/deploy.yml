@@ -3,6 +3,8 @@ on:
   push:
     branches: [main, feature/frontend-rewrite]
   schedule:
+    # Temporary scheduler test: midnight EST on December 14, 2026.
+    - cron: '0 5 14 12 *'
     # Regular Sunday, Monday and Thursday game windows, including overnight buffers.
     - cron: '7,22,37,52 12-23 * 9-12,1,2 0'
       timezone: 'America/New_York'
