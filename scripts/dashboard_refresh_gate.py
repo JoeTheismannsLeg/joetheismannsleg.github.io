@@ -2,7 +2,6 @@
 
 import json
 import os
-import sys
 from datetime import datetime, timedelta, timezone
 from urllib.request import urlopen
 
@@ -19,24 +18,34 @@ def in_refresh_window(event, now):
     if status.get("name") in {"STATUS_CANCELED", "STATUS_POSTPONED"}:
         return False
     start = datetime.fromisoformat(event["date"].replace("Z", "+00:00"))
-    return status["state"] == "in" or start - BEFORE_KICKOFF <= now <= start + AFTER_KICKOFF
-
-
-def active():
-    """Check NFL regular-season and postseason games around the current UTC date."""
-    now = datetime.now(timezone.utc)
-    dates = f"{now - timedelta(days=1):%Y%m%d}-{now + timedelta(days=1):%Y%m%d}"
-    url = (
-        "https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard"
-        f"?dates={dates}&limit=100"
+    return (status["state"] == "in" and start <= now) or (
+        start - BEFORE_KICKOFF <= now <= start + AFTER_KICKOFF
     )
-    try:
-        with urlopen(url, timeout=20) as response:
-            events = json.load(response)["events"]
-        return any(in_refresh_window(event, now) for event in events)
-    except (OSError, ValueError, KeyError, TypeError) as error:
-        print(f"NFL scoreboard unavailable; running the dashboard refresh: {error}", file=sys.stderr)
-        return True
+
+
+def active(now=None):
+    """Check daily scoreboards for games overlapping the buffered refresh window."""
+    now = now or datetime.now(timezone.utc)
+    dates = dict.fromkeys(
+        (now.date(), (now - timedelta(days=1)).date(), (now + BEFORE_KICKOFF).date())
+    )
+    failures = []
+    for day in dates:
+        url = (
+            "https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard"
+            f"?dates={day:%Y%m%d}&limit=100"
+        )
+        try:
+            with urlopen(url, timeout=20) as response:
+                events = json.load(response)["events"]
+            if any(in_refresh_window(event, now) for event in events):
+                return True
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            failures.append((day, error))
+    if failures:
+        failed_dates = ", ".join(str(day) for day, _ in failures)
+        raise RuntimeError(f"Cannot verify NFL game window for {failed_dates}") from failures[0][1]
+    return False
 
 
 if __name__ == "__main__":
