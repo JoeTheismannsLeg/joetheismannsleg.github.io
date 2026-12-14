@@ -72,6 +72,8 @@ jobs:
         with:
           path: frontend/dist
   deploy:
+    # Earlier jobs intentionally skip on either push or schedule.
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     needs: build
     environment:
