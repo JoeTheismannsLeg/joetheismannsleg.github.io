@@ -1,7 +1,7 @@
 name: Frontend CI
 on:
   push:
-    branches-ignore: [main, feature/frontend-rewrite]
+    branches-ignore: [main]
   workflow_call:
   workflow_dispatch:
 permissions:
@@ -10,8 +10,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
           cache: pip
@@ -20,10 +20,11 @@ jobs:
       - run: python -m scripts.export_dashboard
         env:
           DASHBOARD_OFFLINE: '1'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
+          package-manager-cache: false
           node-version: '22'
-      - uses: actions/cache@v4
+      - uses: actions/cache@v5
         with:
           path: ~/.npm
           key: ${{ runner.os }}-node22-npm-${{ hashFiles('frontend/package.json', 'frontend/package-lock.json') }}
@@ -34,7 +35,7 @@ jobs:
         working-directory: frontend
       - run: npm test
         working-directory: frontend
-      - uses: actions/cache@v4
+      - uses: actions/cache@v5
         with:
           path: ~/.cache/ms-playwright
           key: ${{ runner.os }}-playwright-${{ hashFiles('frontend/package-lock.json') }}
@@ -42,7 +43,7 @@ jobs:
         working-directory: frontend
       - run: npx playwright test
         working-directory: frontend
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           retention-days: 3
           name: frontend-preview
