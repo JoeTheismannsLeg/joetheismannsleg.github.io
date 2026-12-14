@@ -1,7 +1,7 @@
 name: Build and Deploy to GitHub Pages
 on:
   push:
-    branches: [main, feature/frontend-rewrite]
+    branches: [main]
   workflow_call:
   workflow_dispatch:
 permissions:
@@ -31,14 +31,14 @@ jobs:
   build:
     if: >-
       always() && !cancelled() &&
-      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/frontend-rewrite') &&
+      github.ref == 'refs/heads/main' &&
       ((github.event_name == 'schedule' && needs.verify-deployment.result == 'success') ||
       (github.event_name != 'schedule' && needs.backend.result == 'success' && needs.frontend.result == 'success'))
     needs: [verify-deployment, backend, frontend]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
           cache: pip
@@ -52,22 +52,23 @@ jobs:
         run: python -m scripts.audit_live_scores
         env:
           SLEEPER_LEAGUE_ID: ${{ vars.SLEEPER_LEAGUE_ID }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
+          package-manager-cache: false
           node-version: '22'
       - name: Stamp deployment metadata
         run: |
           echo "VITE_DEPLOY_BRANCH=$GITHUB_REF_NAME" >> "$GITHUB_ENV"
           echo "VITE_DEPLOY_COMMIT=$GITHUB_SHA" >> "$GITHUB_ENV"
           echo "VITE_DEPLOY_TIME=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
-      - uses: actions/cache@v4
+      - uses: actions/cache@v5
         with:
           path: ~/.npm
           key: ${{ runner.os }}-node22-npm-${{ hashFiles('frontend/package.json', 'frontend/package-lock.json') }}
           restore-keys: ${{ runner.os }}-node22-npm-
       - run: npm install && npm run build
         working-directory: frontend
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: frontend/dist
   deploy:
@@ -77,5 +78,5 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/deploy-pages@v4
+      - uses: actions/deploy-pages@v5
         id: deploy
