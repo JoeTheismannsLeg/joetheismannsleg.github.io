@@ -13,23 +13,15 @@ concurrency:
   group: pages
   cancel-in-progress: false
 jobs:
-  gate:
+  verify-deployment:
+    if: github.event_name == 'schedule'
     runs-on: ubuntu-latest
-    outputs:
-      refresh: ${{ steps.check.outputs.refresh }}
     steps:
-      - uses: actions/checkout@v4
       - name: Verify scheduled commit previously passed deployment
-        if: github.event_name == 'schedule'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh api "repos/$GITHUB_REPOSITORY/actions/workflows/deploy.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=100" --jq '.workflow_runs | map(select(.event != "schedule")) | length' | grep -E '^[1-9][0-9]*$'
-      - id: check
-        env:
-          EVENT: ${{ github.event_name }}
-          SCHEDULE: ${{ github.event.schedule }}
-        run: python scripts/dashboard_refresh_gate.py >> "$GITHUB_OUTPUT"
   backend:
     if: github.event_name != 'schedule'
     uses: ./.github/workflows/backend-ci.yml
@@ -38,12 +30,11 @@ jobs:
     uses: ./.github/workflows/frontend-ci.yml
   build:
     if: >-
-      always() && !cancelled() && needs.gate.result == 'success' &&
-      needs.gate.outputs.refresh == 'true' &&
+      always() && !cancelled() &&
       (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/frontend-rewrite') &&
-      ((github.event_name == 'schedule' && needs.backend.result == 'skipped' && needs.frontend.result == 'skipped') ||
-      (needs.backend.result == 'success' && needs.frontend.result == 'success'))
-    needs: [gate, backend, frontend]
+      ((github.event_name == 'schedule' && needs.verify-deployment.result == 'success') ||
+      (github.event_name != 'schedule' && needs.backend.result == 'success' && needs.frontend.result == 'success'))
+    needs: [verify-deployment, backend, frontend]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
