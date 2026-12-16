@@ -2,7 +2,7 @@ name: Playoff reconciliation and archival
 on:
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: playoff-data-${{ github.ref }}
   cancel-in-progress: false
@@ -19,8 +19,5 @@ jobs:
         env:
           SLEEPER_LEAGUE_ID: ${{ vars.SLEEPER_LEAGUE_ID }}
         run: python -m scripts.playoff_lifecycle reconcile
-      - uses: actions/upload-artifact@v6
-        with:
-          name: playoff-reconcile
-          path: data/playoffs/*.json
-          if-no-files-found: error
+      - name: Commit changed playoff data
+        run: bash scripts/commit_playoff_data.sh reconcile
