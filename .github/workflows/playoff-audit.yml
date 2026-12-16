@@ -1,8 +1,6 @@
 name: Historical integrity audit
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '0 12 * * 3'
 permissions:
   contents: read
 concurrency:

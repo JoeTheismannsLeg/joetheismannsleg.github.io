@@ -1,8 +1,6 @@
 name: Playoff reconciliation and archival
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '0 12 * * *'
 permissions:
   contents: write
 concurrency:
@@ -21,12 +19,5 @@ jobs:
         env:
           SLEEPER_LEAGUE_ID: ${{ vars.SLEEPER_LEAGUE_ID }}
         run: python -m scripts.playoff_lifecycle reconcile
-      - name: Persist validated data
-        run: |
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          if [ -d data/playoffs ]; then git add data/playoffs; fi
-          if ! git diff --cached --quiet; then
-            git commit -m 'Update playoff data (reconcile)'
-            git push
-          fi
+      - name: Commit changed playoff data
+        run: bash scripts/commit_playoff_data.sh reconcile
