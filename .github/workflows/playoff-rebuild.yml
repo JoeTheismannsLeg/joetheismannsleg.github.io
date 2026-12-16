@@ -2,7 +2,7 @@ name: Historical archive rebuild
 on:
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 concurrency:
   group: playoff-data-${{ github.ref }}
   cancel-in-progress: false
@@ -19,12 +19,8 @@ jobs:
         env:
           SLEEPER_LEAGUE_ID: ${{ vars.SLEEPER_LEAGUE_ID }}
         run: python -m scripts.playoff_lifecycle rebuild
-      - name: Persist validated data
-        run: |
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          if [ -d data/playoffs ]; then git add data/playoffs; fi
-          if ! git diff --cached --quiet; then
-            git commit -m 'Update playoff data (rebuild)'
-            git push
-          fi
+      - uses: actions/upload-artifact@v6
+        with:
+          name: playoff-rebuild
+          path: data/playoffs/*.json
+          if-no-files-found: error
