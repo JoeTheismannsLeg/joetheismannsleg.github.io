@@ -1,7 +1,6 @@
 name: Frontend CI
 on:
-  push:
-    branches-ignore: [main]
+  # Push checks run through deploy.yml before publication.
   workflow_call:
   workflow_dispatch:
 permissions:
