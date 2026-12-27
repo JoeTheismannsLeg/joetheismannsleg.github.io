@@ -7,7 +7,7 @@ import {validLuckWeek,calculateLuck,pointsStandings,cutoffShare,historyStats,per
 import {formatBuildAge} from './buildTime';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
-import {useEffect,useState,useRef} from 'react';
+import {useEffect,useLayoutEffect,useState,useRef} from 'react';
 import {createRoot} from 'react-dom/client';
 import {HashRouter,Link,useNavigate,useLocation} from 'react-router-dom';
 import {ReactFlow,Background,Handle,Position, type Node, type Edge, type OnNodesChange} from '@xyflow/react';
@@ -92,6 +92,64 @@ function Bracket({s,championship}:{s:Season;championship:boolean}){
  const readingScale=Math.max(fit,.8);
  const scale=zoom==='fit'?fit:Math.max(fit,zoom??readingScale);
  const scrollable=available>0&&width*scale>available+1;
+ // Championship rounds span two weeks. Consolation has a column per week.
+ const weekOffset=Math.min(3,Math.max(0,s.current_week-startWeek));
+ const roundStart=championship?weekOffset-weekOffset%2:weekOffset;
+ const roundCenter=roundStart*columnStep+spanWidth(championship?2:1)/2;
+ const enlarged=scale>readingScale+1e-6;
+ const anchor=useRef<{x:number;y:number;offset:number;offsetY:number}|null>(null);
+ const fitted=zoom==='fit'||(zoom!==undefined&&scale===fit);
+ useLayoutEffect(()=>{
+  const el=ref.current;
+  if(!el||!available)return;
+  if(!enlarged)el.scrollTop=0;
+  if(anchor.current){
+   el.scrollLeft=anchor.current.x*scale-anchor.current.offset;
+   if(enlarged)el.scrollTop=anchor.current.y*scale-anchor.current.offsetY;
+   anchor.current=null;
+  }else if(window.matchMedia('(max-width:650px)').matches){
+   el.scrollLeft=roundCenter*scale-el.clientWidth/2;
+  }else if(zoom===undefined)el.scrollLeft=0;
+ },[available,scale,roundCenter,s.season,list,zoom,enlarged]);
+
+ useEffect(()=>{
+  const el=ref.current;
+  if(!el||!available)return;
+  const canvas=el.querySelector<HTMLElement>('.bracketCanvas')!;
+  let pinch:{distance:number;scale:number;x:number;y:number}|undefined;
+  const handleTouch=(event:TouchEvent)=>{
+   if(event.touches.length!==2){pinch=undefined;return}
+   if(event.cancelable)event.preventDefault();
+   const [a,b]=Array.from(event.touches);
+   const distance=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
+   if(!distance)return;
+   const center=(a.clientX+b.clientX)/2;
+   const centerY=(a.clientY+b.clientY)/2;
+   if(!pinch){
+    const rect=canvas.getBoundingClientRect();
+    const initial=rect.width/width;
+    pinch={distance,scale:initial,x:(center-rect.left)/initial,y:(centerY-rect.top)/initial};
+    return;
+   }
+   const next=Math.min(2,Math.max(fit,pinch.scale*distance/pinch.distance));
+   if(Math.abs(canvas.getBoundingClientRect().width-next*width)<.01)return;
+   const viewport=el.getBoundingClientRect();
+   anchor.current={x:pinch.x,y:pinch.y,offset:center-viewport.left,offsetY:centerY-viewport.top};
+   setZoom(next);
+  };
+  const end=()=>{pinch=undefined};
+  // Capture two-finger gestures before the graph, leaving single-touch scrolling native.
+  el.addEventListener('touchstart',handleTouch,{passive:false,capture:true});
+  el.addEventListener('touchmove',handleTouch,{passive:false,capture:true});
+  el.addEventListener('touchend',end,true);
+  el.addEventListener('touchcancel',end,true);
+  return()=>{
+   el.removeEventListener('touchstart',handleTouch,true);
+   el.removeEventListener('touchmove',handleTouch,true);
+   el.removeEventListener('touchend',end,true);
+   el.removeEventListener('touchcancel',end,true);
+  };
+ },[available,fit,width,list]);
  const name=championship?'Championship bracket':'Consolation bracket';
  const [cardHeights,setCardHeights]=useState<Record<string,number>>({});
  const measureCards:OnNodesChange=changes=>{
@@ -123,10 +181,10 @@ function Bracket({s,championship}:{s:Season;championship:boolean}){
  const headings=championship?[0,2]:[0,1,2,3];
  return <section><div className="sectionHead"><h2>{name}</h2><button onClick={()=>setList(!list)}>{list?'Full bracket':'Round view'}</button></div>
  {list?<div className="cards">{Object.keys(layout).sort((a,b)=>s.games[a].weeks[0]-s.games[b].weeks[0]).map(id=><Card key={id} s={s} g={s.games[id]} id={id} to={'/'+s.season+'/game/'+id}/>)}</div>:<>
- <div className="bracketZoom"><button aria-label="Zoom out" disabled={scale<=fit} onClick={()=>setZoom(Math.max(fit,scale-.25))}>−</button><button onClick={()=>setZoom('fit')}>Fit</button><button aria-label="Zoom in" disabled={scale>=2} onClick={()=>setZoom(Math.min(2,scale+.25))}>+</button></div>
+ <div className="bracketZoom"><button aria-label="Zoom out" disabled={scale<=fit} onClick={()=>setZoom(Math.max(fit,scale-.25))}>−</button><button onClick={()=>setZoom(fitted?undefined:'fit')}>{fitted?'Reset':'Fit'}</button><button aria-label="Zoom in" disabled={scale>=2} onClick={()=>setZoom(Math.min(2,scale+.25))}>+</button></div>
  {!championship&&<ul className="bracketLegend"><li>Winner</li><li>Loser</li><li>Reseeded</li></ul>}
- {scrollable&&<p className="bracketScrollHint">Scroll sideways to see later rounds.</p>}
- <div ref={ref} className="fixedBracket" role="region" aria-label={name} tabIndex={scrollable?0:undefined}><div className="bracketCanvas" style={{width:width*scale,height:height*scale}}><div className={'flow fixedFlow '+(championship?'champ':'cons')} style={{width,height,transform:'scale('+scale+')',transformOrigin:'top left'}}>
+ {scrollable&&<p className="bracketScrollHint">Scroll sideways to see other rounds.</p>}
+ <div ref={ref} className="fixedBracket" style={enlarged?{maxHeight:`min(${height*readingScale}px, 70svh)`,overflowY:'auto',overscrollBehavior:'contain'}:undefined} role="region" aria-label={name} tabIndex={scrollable?0:undefined}><div className="bracketCanvas" style={{width:width*scale,height:height*scale}}><div className={'flow fixedFlow '+(championship?'champ':'cons')} style={{width,height,transform:'scale('+scale+')',transformOrigin:'top left'}}>
  <div className="fixedWeeks">{headings.map(w=><span key={w} style={{left:w*columnStep,width:spanWidth(championship?2:1)}}>Week {startWeek+w}{championship?'–'+(startWeek+1+w):''}</span>)}</div>
  <ReactFlow proOptions={{hideAttribution:true}} nodes={nodes} edges={edges} onNodesChange={championship?measureCards:undefined} nodeTypes={nodeTypes} viewport={{x:0,y:0,zoom:1}} minZoom={1} maxZoom={1} nodesConnectable={false} nodesDraggable={false} elementsSelectable={false} panOnDrag={false} panOnScroll={false} zoomOnScroll={false} zoomOnPinch={false} zoomOnDoubleClick={false} nodesFocusable={false} preventScrolling={false} onNodeClick={(_,node)=>nav('/'+s.season+'/game/'+node.id)}><Background/></ReactFlow></div></div></div></>}</section>
 }
@@ -196,7 +254,35 @@ function PlayoffResults({s}:{s:Season}){
  });
 }
 
-function Playoffs({s}:{s:Season}){return <><h1>{s.completed_week<regularEnd(s)?'Projected playoffs':'JTL Playoffs'}</h1><p>{s.completed_week<regularEnd(s)?'If the regular season ended today · standings through completed week '+s.completed_week:s.complete?'Final results':'Official bracket · scores through week '+s.current_week}</p><Bracket s={s} championship/><Bracket s={s} championship={false}/><PlayoffResults s={s}/></>}
+const mobileGameNames:Record<string,string>={
+ third_place:'Third Place','7':'Fifth Place (Game 7)','8':'Trinket Semi 1 (Game 8)','9':'Trinket Semi 2 (Game 9)',
+};
+function MobileScoreboard({s}:{s:Season}){
+ if(s.complete||s.current_week<=regularEnd(s))return null;
+ const games=[...Object.keys(champ),...Object.keys(cons)]
+  .map(id=>[id,s.games[id]] as const)
+  .filter(([,game])=>game?.weeks.includes(s.current_week)&&game.teams.every(Boolean));
+ if(!games.length)return null;
+ const updated=import.meta.env.VITE_DEPLOY_TIME;
+ return <section className="mobileScores" aria-label="Current matchups">
+  <h2>Week {s.current_week} matchups</h2>
+  {updated&&Number.isFinite(Date.parse(updated))&&<small>Site updated <time dateTime={updated}>{new Date(updated).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</time></small>}
+  {games.map(([id,game])=><Link key={id} to={'/'+s.season+'/game/'+id}>
+   <div className="mobileScoreLine">
+    <strong>{mobileGameNames[id]??label(id)}</strong>
+    {game.weeks.length>1&&game.weeks.map(w=><span key={w}>W{w}</span>)}
+    <span>{game.weeks.length>1?'Total':'Score'}</span>
+   </div>
+   {game.teams.map((team,i)=><div className="mobileScoreLine" key={team}>
+    <span>{s.teams[team!]||team}</span>
+    {game.weeks.length>1&&game.weeks.map(w=><span key={w}>{score(game.weekly_scores.find(row=>row.week===w)?.scores[i])}</span>)}
+    <strong>{score(game.scores[i])}</strong>
+   </div>)}
+  </Link>)}
+ </section>
+}
+
+function Playoffs({s}:{s:Season}){return <><h1>{s.completed_week<regularEnd(s)?'Projected playoffs':'JTL Playoffs'}</h1><p>{s.completed_week<regularEnd(s)?'If the regular season ended today · standings through completed week '+s.completed_week:s.complete?'Final results':'Official bracket · scores through week '+s.current_week}</p><MobileScoreboard s={s}/><Bracket s={s} championship/><Bracket s={s} championship={false}/><PlayoffResults s={s}/></>}
 function regularWinner(rows:Row[],complete:boolean){if(!complete||rows.length!==2||rows.some(r=>r.points==null)||rows[0].points===rows[1].points)return null;return String((rows[0].points!>rows[1].points!?rows[0]:rows[1]).roster_id)}
 function WeeklyRow({s,g,week,to}:{s:Season;g:Game;week:number;to:string}){const scores=g.weekly_scores.find(w=>w.week===week)?.scores??(g.weeks.length===1?g.scores:[null,null]);return <Link className="weeklyRow" to={to}>{[0,1].map(i=><span key={i} className={'weeklySide side'+i}><span className="weeklyName">{g.teams[i]?<Team s={s} id={g.teams[i]} week={week} showSeed={week>regularEnd(s)} showRecord={week<=regularEnd(s)}/>:feederLabel(g.feeders[i])}</span><strong className={g.winner?(g.winner===g.teams[i]?'winner':'loser'):''}>{score(scores[i])}</strong></span>)}<span className="weeklyVs" aria-hidden="true">vs</span></Link>}
 function Weekly({s,week}:{s:Season;week:number}){const {data,error}=useData<Row[]>(s.season+'/week-'+week+'.json');const nav=useNavigate();const postseason=week>regularEnd(s);const groups=Object.entries((data||[]).reduce<Record<string,Row[]>>((a,r)=>{(a[String(r.matchup_id)]??=[]).push(r);return a},{})).filter(([k,v])=>k!=='null'&&v?.length===2);return <><div className="sectionHead"><h1>Weekly matchups</h1><select aria-label="Week" value={week} onChange={e=>nav('/'+s.season+'/matchups/'+e.target.value)}>{Array.from({length:Math.max(s.current_week,s.completed_week,week,1)},(_,i)=><option key={i} value={i+1}>Week {i+1}</option>)}</select></div>{postseason?<div className="weeklyPostseason">{[{title:'Playoff',layout:champ},{title:'Consolation',layout:cons}].map(({title,layout})=>{const games=Object.entries(s.games).filter(([id,g])=>id in layout&&g.weeks.includes(week));return games.length?<div className="weeklyBracketGroup" key={title}><h2>{title}</h2><div className="weeklyRows">{games.map(([id,g])=><WeeklyRow key={id} s={s} g={g} week={week} to={'/'+s.season+'/game/'+id+'?week='+week}/>)}</div></div>:null})}</div>:<>{error&&<p role="alert">{error}</p>}{!data&&!error&&<p>Loading matchups…</p>}<div className="weeklyRows">{groups.map(([id,rs])=>{const rows=rs!;const g:Game={teams:rows.map(r=>String(r.roster_id)),weeks:[week],scores:rows.map(r=>r.points),weekly_scores:[],feeders:[],status:week<=s.completed_week?'complete':'in_progress',winner:regularWinner(rows,week<=s.completed_week),resolution_method:null};return <WeeklyRow key={id} s={s} g={g} week={week} to={'/'+s.season+'/matchups/'+week+'/'+id}/>})}</div></>}</>}

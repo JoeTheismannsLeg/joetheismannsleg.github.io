@@ -147,7 +147,12 @@ test('uses the same week grid for both brackets and spans two columns for series
   const measure=()=>grids.evaluateAll(elements=>elements.map(grid=>{
     const match=(id:string)=>grid.querySelector<HTMLElement>(`[data-id="${id}"] .game`);
     const card=(id:string)=>match(id)?.offsetWidth;
-    const x=(id:string)=>match(id)?.getBoundingClientRect().left;
+    // Compare week positions before each mobile bracket's independent scroll.
+    const scrollLeft=grid.closest('.fixedBracket')!.scrollLeft;
+    const x=(id:string)=>{
+      const card=match(id);
+      return card ? card.getBoundingClientRect().left+scrollLeft : undefined;
+    };
     return {
       canvas:grid.parentElement!.getBoundingClientRect().width,
       cardsFit:[...grid.querySelectorAll('.game')].every(card=>card.getBoundingClientRect().bottom<=grid.getBoundingClientRect().bottom),
