@@ -153,3 +153,15 @@ footer{max-width:1400px;margin:auto;padding:12px 24px 24px;border-top:1px solid 
  .mobileScoreLine+.mobileScoreLine{margin-top:5px}
 }
 .fixedBracket{touch-action:pan-x pan-y}
+
+.collapseBracket{display:none}
+@media(max-width:650px){
+ .collapseBracket{display:block;margin-left:auto}
+ .collapsedView{display:none}
+ .sectionHead:has(.collapseBracket){flex-wrap:wrap;gap:6px;margin-block:14px 8px}
+ .sectionHead:has(.collapseBracket) h2{flex-basis:100%;margin:0}
+ .sectionHead .collapseBracket{margin-left:0}
+ .mobileScores .staleScores{color:#f5c66a}
+ .mobileScores a[data-active=true],.game[data-active=true]{box-shadow:inset 3px 0 #55d6b0;background:#203b48}
+ .matchupLineup>.lineupTotals{position:sticky;top:0;z-index:2;background:#172438;padding-block:6px;border-bottom:1px solid #40516a}
+}
