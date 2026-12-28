@@ -1,7 +1,6 @@
 name: Build and Deploy to GitHub Pages
 on:
-  push:
-    branches: [main]
+  push: {}
   workflow_dispatch:
   schedule:
     # 2026 NFL regular season, Weeks 1–18. Update calendar dates each season.
@@ -85,6 +84,7 @@ permissions:
 concurrency:
   group: pages
   cancel-in-progress: false
+  queue: max
 jobs:
   verify-deployment:
     if: github.event_name == 'schedule'
@@ -111,15 +111,17 @@ jobs:
           echo "::error::No successful Pages deployment found for $GITHUB_SHA on main."
           exit 1
   backend:
-    if: github.event_name != 'schedule'
+    if: github.event_name != 'schedule' && !github.event.deleted
     uses: ./.github/workflows/backend-ci.yml
   frontend:
-    if: github.event_name != 'schedule'
+    if: github.event_name != 'schedule' && !github.event.deleted
     uses: ./.github/workflows/frontend-ci.yml
   build:
     if: >-
       always() && !cancelled() &&
-      github.ref == 'refs/heads/main' &&
+      !github.event.deleted &&
+      (github.event_name == 'push' || github.ref == 'refs/heads/main' ||
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/mobile-ui-updates')) &&
       ((github.event_name == 'schedule' && needs.verify-deployment.result == 'success') ||
       (github.event_name != 'schedule' && needs.backend.result == 'success' && needs.frontend.result == 'success'))
     needs: [verify-deployment, backend, frontend]
